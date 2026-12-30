@@ -7,6 +7,7 @@ import { Card } from '../components/ui/Card';
 import Spinner from '../components/ui/Spinner';
 import { useToast } from '../components/ui/Toast';
 import { useAuth } from '../context/AuthContext';
+import { API_BASE_URL } from '../config/api';
 
 export default function JoinMatchPage() {
   const [roomCode, setRoomCode] = useState('');
@@ -26,7 +27,7 @@ export default function JoinMatchPage() {
     setIsLoading(true);
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/matches/join`, {
+      const response = await fetch(`${API_BASE_URL}/matches/join`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

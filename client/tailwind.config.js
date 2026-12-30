@@ -33,6 +33,10 @@ export default {
           dark: '#3A3D43',
           selected: '#C69A62',
         },
+        board: {
+          light: '#E8E4D9',
+          dark: '#8B6F47',
+        },
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],

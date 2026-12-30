@@ -5,6 +5,7 @@ import Button from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import Spinner from '../components/ui/Spinner';
 import { useToast } from '../components/ui/Toast';
+import { API_BASE_URL } from '../config/api';
 
 export default function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
@@ -23,7 +24,7 @@ export default function VerifyEmailPage() {
       }
 
       try {
-        const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/auth/verify-email`, {
+        const response = await fetch(`${API_BASE_URL}/auth/verify-email`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

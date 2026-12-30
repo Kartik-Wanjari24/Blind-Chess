@@ -11,7 +11,10 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@mediapipe/camera_utils": "^0.3.1675466862",
+    "@mediapipe/face_mesh": "^0.4.1633559619",
     "axios": "^1.6.8",
+    "chess.js": "^1.4.0",
     "clsx": "^2.1.1",
     "framer-motion": "^15.0.3",
     "react": "^18.3.1",

@@ -8,6 +8,7 @@ import HomePage from './pages/HomePage';
 import DashboardPage from './pages/DashboardPage';
 import CreateMatchPage from './pages/CreateMatchPage';
 import JoinMatchPage from './pages/JoinMatchPage';
+import BotMatchSetupPage from './pages/BotMatchSetupPage';
 import MatchLobbyPage from './pages/MatchLobbyPage';
 import RegisterPage from './pages/RegisterPage';
 import LoginPage from './pages/LoginPage';
@@ -38,6 +39,7 @@ function App() {
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/match/create" element={<CreateMatchPage />} />
               <Route path="/match/join" element={<JoinMatchPage />} />
+              <Route path="/match/bot/setup" element={<BotMatchSetupPage />} />
               <Route path="/match/:id" element={<MatchLobbyPage />} />
               <Route element={<MainLayout />}>
                 <Route path="/home" element={<HomePage />} />

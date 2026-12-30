@@ -43,9 +43,9 @@ export class RoomCodeService {
   }
 
   /**
-   * Calculate expiry time for a new match (1 hour from now)
+   * Calculate expiry time for a new match (10 minutes from now)
    */
   static getMatchExpiry(): Date {
-    return new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+    return new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
   }
 }

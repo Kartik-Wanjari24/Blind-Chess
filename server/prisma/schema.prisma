@@ -30,6 +30,7 @@ model User {
   // Match relationships
   createdMatches         Match[]   @relation("MatchCreator")
   matchPlayers           MatchPlayer[]
+  verifications          MatchVerification[]
 
   @@index([email])
   @@index([username])
@@ -47,11 +48,30 @@ enum MatchStatus {
   CANCELLED
   EXPIRED
   DISCONNECTED
+  TERMINATED
 }
 
 enum PlayerColor {
   WHITE
   BLACK
+}
+
+enum GameResult {
+  WHITE_WIN
+  BLACK_WIN
+  DRAW
+  STALEMATE
+}
+
+enum GameEndReason {
+  CHECKMATE
+  RESIGNATION
+  TIMEOUT
+  DRAW_AGREEMENT
+  STALEMATE
+  INSUFFICIENT_MATERIAL
+  THREEFOLD_REPETITION
+  FIFTY_MOVE_RULE
 }
 
 model Match {
@@ -66,8 +86,28 @@ model Match {
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
+  // Chess game state
+  fen              String?       // Current board position in FEN notation
+  pgn              String?       @db.Text // Complete game in PGN format
+  currentTurn      PlayerColor?  // WHITE or BLACK
+  moveHistory      Json?         // Array of moves with metadata
+  gameResult       GameResult?
+  gameEndReason    GameEndReason?
+
+  // Chess clock & time control
+  timeControlMinutes   Int?         // minutes per player (null for unlimited)
+  timeControlIncrement Int?         // increment in seconds per move
+  whiteTimeRemaining   Int?         // remaining time in milliseconds
+  blackTimeRemaining   Int?         // remaining time in milliseconds
+  lastClockUpdate      DateTime?    // timestamp when clock was last active/updated
+
+  // Bot match fields
+  isBotMatch         Boolean      @default(false)
+  botDifficulty      String?      // Beginner, Easy, Medium, Hard, Expert
+
   // Relationships
-  players     MatchPlayer[]
+  players        MatchPlayer[]
+  verifications  MatchVerification[]
 
   @@index([roomCode])
   @@index([creatorId])
@@ -88,4 +128,61 @@ model MatchPlayer {
   @@unique([matchId, userId])
   @@index([matchId])
   @@index([userId])
+}
+
+enum VerificationStatus {
+  PENDING
+  IN_PROGRESS
+  VERIFIED
+  FAILED
+  EXPIRED
+  SKIPPED
+}
+
+enum VerificationState {
+  FACE_NOT_DETECTED
+  EYES_VISIBLE
+  EYES_CLOSED
+  EYES_COVERED
+  UNKNOWN
+  CAMERA_ERROR
+}
+
+enum FailureReason {
+  NO_CAMERA_PERMISSION
+  CAMERA_UNAVAILABLE
+  FACE_NOT_DETECTED
+  EYES_NOT_COVERED
+  EYES_UNCOVERED_DURING_MATCH
+  TIMEOUT
+  VERIFICATION_EXPIRED
+  MANUAL_SKIP
+  BROWSER_NOT_SUPPORTED
+}
+
+model MatchVerification {
+  id                String              @id @default(cuid())
+  matchId           String
+  match             Match               @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status            VerificationStatus  @default(PENDING)
+  currentState      VerificationState?
+  failureReason     FailureReason?
+  verificationToken String?             @unique
+  startedAt         DateTime            @default(now())
+  verifiedAt        DateTime?
+  failedAt          DateTime?
+  lastHeartbeatAt   DateTime?
+  expiresAt         DateTime
+  metadata          Json?               // Store confidence scores, attempt count, browser info
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@unique([matchId, userId])
+  @@index([matchId])
+  @@index([userId])
+  @@index([status])
+  @@index([verificationToken])
+  @@index([expiresAt])
 }

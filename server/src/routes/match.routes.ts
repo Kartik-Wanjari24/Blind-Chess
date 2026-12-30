@@ -8,25 +8,25 @@ const router = Router();
 // All match routes require authentication
 router.use(authenticateToken);
 
-// Create match
+// Static routes (must come BEFORE /:id dynamic routes)
 router.post('/create', generalRateLimiter, MatchController.createMatch);
-
-// Join match
+router.post('/bot', generalRateLimiter, MatchController.createBotMatch);
 router.post('/join', generalRateLimiter, MatchController.joinMatch);
-
-// Get match details
-router.get('/:id', MatchController.getMatch);
-
-// Get user's matches
+router.get('/active', MatchController.getActiveMatch);
 router.get('/my-matches', MatchController.getMyMatches);
-
-// Get user's statistics
 router.get('/stats', MatchController.getStats);
 
-// Cancel match
+// Dynamic routes with :id parameter
+router.get('/:id', MatchController.getMatch);
 router.post('/:id/cancel', MatchController.cancelMatch);
-
-// Leave match
 router.post('/:id/leave', MatchController.leaveMatch);
+router.post('/:id/terminate', MatchController.terminateMatch);
+
+// Chess game endpoints
+router.post('/:id/start', MatchController.startGame);
+router.post('/:id/move', MatchController.makeMove);
+router.get('/:id/state', MatchController.getGameState);
+router.get('/:id/legal-moves/:square', MatchController.getLegalMoves);
+router.post('/:id/resign', MatchController.resign);
 
 export default router;

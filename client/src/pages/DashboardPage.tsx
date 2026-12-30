@@ -5,6 +5,9 @@ import { motion } from 'framer-motion';
 import Button from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import Spinner from '../components/ui/Spinner';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
+import { useToast } from '../components/ui/Toast';
+import { API_BASE_URL } from '../config/api';
 
 interface UserStats {
   totalGames: number;
@@ -18,12 +21,15 @@ interface Match {
   roomCode: string;
   status: string;
   createdAt: string;
+  timeControlMinutes?: number | null;
+  timeControlIncrement?: number;
   players: Array<{
     user: {
       id: string;
       username: string;
     };
     color: string;
+    isCreator?: boolean;
   }>;
 }
 
@@ -32,13 +38,17 @@ export default function DashboardPage() {
   const navigate = useNavigate();
   const [stats, setStats] = useState<UserStats>({ totalGames: 0, wins: 0, losses: 0, draws: 0 });
   const [recentMatches, setRecentMatches] = useState<Match[]>([]);
+  const [activeMatch, setActiveMatch] = useState<Match | null>(null);
+  const [showTerminateConfirm, setShowTerminateConfirm] = useState(false);
+  const [isTerminating, setIsTerminating] = useState(false);
   const [isLoadingStats, setIsLoadingStats] = useState(true);
+  const { showToast } = useToast();
 
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
         // Fetch user stats
-        const statsResponse = await fetch(`${import.meta.env.VITE_API_BASE_URL}/matches/stats`, {
+        const statsResponse = await fetch(`${API_BASE_URL}/matches/stats`, {
           headers: {
             Authorization: `Bearer ${token}`,
           },
@@ -50,7 +60,7 @@ export default function DashboardPage() {
         }
 
         // Fetch recent matches
-        const matchesResponse = await fetch(`${import.meta.env.VITE_API_BASE_URL}/matches/my-matches`, {
+        const matchesResponse = await fetch(`${API_BASE_URL}/matches/my-matches`, {
           headers: {
             Authorization: `Bearer ${token}`,
           },
@@ -59,6 +69,18 @@ export default function DashboardPage() {
         if (matchesResponse.ok) {
           const matchesData = await matchesResponse.json();
           setRecentMatches(matchesData.data.matches);
+        }
+
+        // Fetch active match
+        const activeRes = await fetch(`${API_BASE_URL}/matches/active`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (activeRes.ok) {
+          const activeData = await activeRes.json();
+          setActiveMatch(activeData.data.match);
         }
       } catch (error) {
         console.error('Failed to fetch dashboard data:', error);
@@ -71,6 +93,29 @@ export default function DashboardPage() {
       fetchDashboardData();
     }
   }, [token]);
+
+  const handleTerminateMatch = async () => {
+    if (!activeMatch) return;
+    setIsTerminating(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/matches/${activeMatch.id}/terminate`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to terminate match');
+      showToast('Match terminated successfully', 'success');
+      setActiveMatch(null);
+      window.location.reload();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Failed to terminate match', 'error');
+    } finally {
+      setIsTerminating(false);
+      setShowTerminateConfirm(false);
+    }
+  };
 
   const handleLogout = async () => {
     await logout();
@@ -219,15 +264,61 @@ export default function DashboardPage() {
             transition={{ duration: 0.5, delay: 0.2 }}
             className="lg:col-span-2 space-y-6"
           >
-            {/* Match Actions */}
+            {/* Active Match Card */}
+            {activeMatch && (
+              <Card className="border-2 border-accent-primary/50 bg-bg-secondary shadow-lg">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div>
+                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-success/20 text-success mb-2 inline-block">
+                      CURRENT ACTIVE MATCH
+                    </span>
+                    <h3 className="text-heading-subsection font-bold text-text-primary">
+                      Room Code: {activeMatch.roomCode.length === 6 ? `${activeMatch.roomCode.slice(0, 3)}-${activeMatch.roomCode.slice(3)}` : activeMatch.roomCode}
+                    </h3>
+                    <p className="text-body-small text-text-secondary mt-1">
+                      Status: <span className="font-semibold text-text-primary">{activeMatch.status.replace('_', ' ')}</span> | Your Color: <span className="font-semibold text-text-primary">{activeMatch.players.find(p => p.user.id === user.id)?.color || 'N/A'}</span>
+                    </p>
+                  </div>
+                  <div className="flex gap-2 w-full sm:w-auto">
+                    <Button
+                      variant="primary"
+                      onClick={() => navigate(`/match/${activeMatch.id}`)}
+                      className="flex-1 sm:flex-initial"
+                    >
+                      Rejoin Match
+                    </Button>
+                    <Button
+                      variant="danger"
+                      onClick={() => setShowTerminateConfirm(true)}
+                      className="flex-1 sm:flex-initial bg-error/80 hover:bg-error text-white"
+                    >
+                      Terminate Match
+                    </Button>
+                  </div>
+                </div>
+              </Card>
+            )}
+
+            <ConfirmDialog
+              isOpen={showTerminateConfirm}
+              onClose={() => setShowTerminateConfirm(false)}
+              onConfirm={handleTerminateMatch}
+              title="Terminate Match?"
+              description="Are you sure you want to terminate this match? The game will end for both players and both will return to their dashboards."
+              confirmText="Yes, Terminate Match"
+              variant="danger"
+              loading={isTerminating}
+            />
+
+            {/* Match Actions / Start Playing */}
             <Card>
               <h3 className="text-heading-subsection font-bold text-text-primary mb-4">
                 Start Playing
               </h3>
               <p className="text-body-base text-text-secondary mb-6">
-                Create a new match or join an existing one to start playing chess.
+                Create a new match, join an existing one, or practice against an AI bot.
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Button
                   variant="primary"
                   fullWidth
@@ -248,70 +339,163 @@ export default function DashboardPage() {
                   </svg>
                   Join Match
                 </Button>
+                <Button
+                  variant="outline"
+                  fullWidth
+                  onClick={() => navigate('/match/bot/setup')}
+                >
+                  <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                  </svg>
+                  Play with Bot
+                </Button>
               </div>
             </Card>
 
-            {/* Recent Matches */}
+            {/* Current Matches Section */}
             <Card>
               <h3 className="text-heading-subsection font-bold text-text-primary mb-4">
-                Recent Matches
+                Current Matches
               </h3>
 
               {isLoadingStats ? (
-                <div className="flex justify-center py-12">
+                <div className="flex justify-center py-6">
                   <Spinner size="md" />
                 </div>
-              ) : recentMatches.length === 0 ? (
-                <div className="text-center py-12">
-                  <div className="w-16 h-16 bg-bg-tertiary rounded-full flex items-center justify-center mx-auto mb-4">
-                    <svg className="w-8 h-8 text-text-tertiary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-                    </svg>
-                  </div>
-                  <h4 className="text-heading-subsection font-semibold text-text-primary mb-2">
-                    No matches yet
-                  </h4>
-                  <p className="text-body-base text-text-secondary mb-6">
-                    Start your first match to see your game history here.
-                  </p>
-                  <Button
-                    variant="primary"
-                    onClick={() => navigate('/match/create')}
-                  >
-                    Create Your First Match
-                  </Button>
+              ) : recentMatches.filter(m => ['WAITING', 'PLAYER_JOINED', 'VERIFICATION_PENDING', 'READY', 'IN_PROGRESS'].includes(m.status)).length === 0 ? (
+                <div className="text-center py-8 text-text-secondary">
+                  <p className="text-body-base">No active or waiting matches right now.</p>
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {recentMatches.slice(0, 5).map((match) => {
-                    const opponent = match.players.find(p => p.user.id !== user.id);
-                    const statusColors = {
-                      WAITING: 'bg-warning/20 text-warning',
-                      PLAYER_JOINED: 'bg-info/20 text-info',
-                      IN_PROGRESS: 'bg-success/20 text-success',
-                      COMPLETED: 'bg-text-tertiary/20 text-text-tertiary',
-                      CANCELLED: 'bg-error/20 text-error',
-                      EXPIRED: 'bg-error/20 text-error',
-                    };
-                    const statusColor = statusColors[match.status as keyof typeof statusColors] || 'bg-text-tertiary/20 text-text-tertiary';
+                  {recentMatches
+                    .filter(m => ['WAITING', 'PLAYER_JOINED', 'VERIFICATION_PENDING', 'READY', 'IN_PROGRESS'].includes(m.status))
+                    .map((match) => {
+                      const opponent = match.players.find(p => p.user.id !== user.id);
+                      const myPlayer = match.players.find(p => p.user.id === user.id);
+                      const statusColors: Record<string, string> = {
+                        WAITING: 'bg-warning/20 text-warning',
+                        PLAYER_JOINED: 'bg-info/20 text-info',
+                        IN_PROGRESS: 'bg-success/20 text-success',
+                      };
+                      const statusColor = statusColors[match.status] || 'bg-text-tertiary/20 text-text-tertiary';
 
-                    return (
-                      <div
-                        key={match.id}
-                        className="p-4 bg-bg-primary rounded-lg hover:bg-bg-tertiary/50 transition-colors cursor-pointer"
-                        onClick={() => {
-                          if (match.status === 'WAITING' || match.status === 'PLAYER_JOINED') {
-                            navigate(`/match/${match.id}`);
-                          }
-                        }}
-                      >
-                        <div className="flex items-center justify-between">
+                      return (
+                        <div
+                          key={match.id}
+                          className="p-4 bg-bg-primary rounded-lg border border-border-secondary flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                        >
                           <div className="flex-1">
                             <div className="flex items-center gap-2 mb-1">
                               <span className="text-body-base font-semibold text-text-primary">
                                 {opponent ? `vs ${opponent.user.username}` : 'Waiting for opponent'}
                               </span>
-                              <span className={`px-2 py-0.5 rounded text-body-small ${statusColor}`}>
+                              <span className={`px-2 py-0.5 rounded text-xs font-semibold ${statusColor}`}>
+                                {match.status.replace('_', ' ')}
+                              </span>
+                            </div>
+                            <p className="text-body-small text-text-secondary">
+                              Room Code: <span className="font-mono text-text-primary">{match.roomCode.length === 6 ? `${match.roomCode.slice(0, 3)}-${match.roomCode.slice(3)}` : match.roomCode}</span> | Color: <span className="font-semibold text-text-primary">{myPlayer?.color || 'N/A'}</span> {match.timeControlMinutes !== undefined && match.timeControlMinutes !== null ? `| Time: ${match.timeControlMinutes}m` : '| Time: Unlimited'}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 w-full sm:w-auto">
+                            <Button
+                              variant="primary"
+                              onClick={() => navigate(`/match/${match.id}`)}
+                              className="flex-1 sm:flex-initial"
+                            >
+                              {match.status === 'WAITING' ? 'View Lobby' : 'Rejoin Match'}
+                            </Button>
+                            {match.status === 'WAITING' ? (
+                              <Button
+                                variant="danger"
+                                onClick={async () => {
+                                  try {
+                                    const res = await fetch(`${API_BASE_URL}/matches/${match.id}/cancel`, {
+                                      method: 'POST',
+                                      headers: { Authorization: `Bearer ${token}` },
+                                    });
+                                    if (!res.ok) throw new Error('Failed to cancel match');
+                                    showToast('Match cancelled', 'success');
+                                    window.location.reload();
+                                  } catch (err: any) {
+                                    showToast(err.message || 'Failed to cancel match', 'error');
+                                  }
+                                }}
+                                className="flex-1 sm:flex-initial bg-error/80 hover:bg-error text-white"
+                              >
+                                Cancel
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="danger"
+                                onClick={async () => {
+                                  try {
+                                    const res = await fetch(`${API_BASE_URL}/matches/${match.id}/terminate`, {
+                                      method: 'POST',
+                                      headers: { Authorization: `Bearer ${token}` },
+                                    });
+                                    if (!res.ok) throw new Error('Failed to leave match');
+                                    showToast('Left match successfully', 'success');
+                                    window.location.reload();
+                                  } catch (err: any) {
+                                    showToast(err.message || 'Failed to leave match', 'error');
+                                  }
+                                }}
+                                className="flex-1 sm:flex-initial bg-error/80 hover:bg-error text-white"
+                              >
+                                Leave
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </Card>
+
+            {/* Completed Matches Section */}
+            <Card>
+              <h3 className="text-heading-subsection font-bold text-text-primary mb-4">
+                Completed Matches
+              </h3>
+
+              {isLoadingStats ? (
+                <div className="flex justify-center py-6">
+                  <Spinner size="md" />
+                </div>
+              ) : recentMatches.filter(m => ['COMPLETED', 'CANCELLED', 'EXPIRED', 'TERMINATED'].includes(m.status)).length === 0 ? (
+                <div className="text-center py-8 text-text-secondary">
+                  <p className="text-body-base">No completed matches yet.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {recentMatches
+                    .filter(m => ['COMPLETED', 'CANCELLED', 'EXPIRED', 'TERMINATED'].includes(m.status))
+                    .slice(0, 5)
+                    .map((match) => {
+                      const opponent = match.players.find(p => p.user.id !== user.id);
+                      const statusColors: Record<string, string> = {
+                        COMPLETED: 'bg-text-tertiary/20 text-text-tertiary',
+                        CANCELLED: 'bg-error/20 text-error',
+                        EXPIRED: 'bg-error/20 text-error',
+                        TERMINATED: 'bg-error/20 text-error',
+                      };
+                      const statusColor = statusColors[match.status] || 'bg-text-tertiary/20 text-text-tertiary';
+
+                      return (
+                        <div
+                          key={match.id}
+                          className="p-4 bg-bg-primary rounded-lg border border-border-secondary hover:bg-bg-tertiary/50 transition-colors cursor-pointer flex items-center justify-between"
+                          onClick={() => navigate(`/match/${match.id}`)}
+                        >
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-1">
+                              <span className="text-body-base font-semibold text-text-primary">
+                                {opponent ? `vs ${opponent.user.username}` : 'Solo Match'}
+                              </span>
+                              <span className={`px-2 py-0.5 rounded text-xs font-semibold ${statusColor}`}>
                                 {match.status.replace('_', ' ')}
                               </span>
                             </div>
@@ -325,15 +509,19 @@ export default function DashboardPage() {
                               })}
                             </p>
                           </div>
-                          {(match.status === 'WAITING' || match.status === 'PLAYER_JOINED') && (
+                          <div className="flex items-center gap-2">
+                            {match.status === 'COMPLETED' && (
+                              <span className="text-xs px-2.5 py-1 bg-accent-primary/20 text-accent-primary font-semibold rounded">
+                                Review Game
+                              </span>
+                            )}
                             <svg className="w-5 h-5 text-text-tertiary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                             </svg>
-                          )}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
                 </div>
               )}
             </Card>

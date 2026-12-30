@@ -7,6 +7,7 @@ import { Card } from '../components/ui/Card';
 import Checkbox from '../components/ui/Checkbox';
 import { useToast } from '../components/ui/Toast';
 import { useAuth } from '../context/AuthContext';
+import { API_BASE_URL } from '../config/api';
 
 export default function LoginPage() {
   const [formData, setFormData] = useState({
@@ -45,7 +46,7 @@ export default function LoginPage() {
     setIsLoading(true);
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/auth/login`, {
+      const response = await fetch(`${API_BASE_URL}/auth/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
